@@ -6,6 +6,16 @@
     blocks: [[28,10],[32,11],[29,8],[35,10],[33,11],[33,11],[32,11],[33,10],[32,12],[28,8],[31,10],[31,10],[35,12],[33,10],[31,9],[28,10]]
   };
   const $ = id => document.getElementById(id);
+  // Chart palette is read from CSS custom properties in styles.css (single source of truth for the theme).
+  const cssVar = (n, fb) => (getComputedStyle(document.documentElement).getPropertyValue(n).trim() || fb);
+  const pal = () => ({
+    grid: cssVar('--chart-grid', '#ECE9E2'), axis: cssVar('--chart-axis', '#BDB8AC'), prior: cssVar('--chart-prior', '#7A8496'),
+    earlier: cssVar('--chart-earlier', 'rgba(15,30,51,.16)'), area: cssVar('--chart-area', 'rgba(15,30,51,.035)'),
+    band: cssVar('--chart-band', 'rgba(15,30,51,.11)'), main: cssVar('--chart-main', '#0F1E33'),
+    season: cssVar('--chart-season', '#C27F00'), talent: cssVar('--chart-talent', '#6B4FA8'), dots: cssVar('--chart-dots', '#2F6DB5'),
+    fade: cssVar('--chart-fade', 'rgba(242,241,238,.74)'), cursor: cssVar('--chart-cursor', 'rgba(15,30,51,.35)'),
+    signal: cssVar('--chart-signal', '#E39400'), surface: cssVar('--surface', '#FFFFFF')
+  });
   const fmt = v => (isFinite(v) ? (v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, '')) : '—');
   const f1 = v => v.toFixed(1), f4 = v => v.toFixed(4);
 
@@ -192,7 +202,7 @@ The talent estimate (${fmt(s.p)}) still differs: one season can't settle true ab
   function ticks(lo, hi){ const span = hi - lo, st = span > 0.3 ? 0.05 : span > 0.12 ? 0.02 : 0.01, out = []; for (let v = Math.ceil(lo/st)*st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(3)); return out; }
 
   function renderCurve(m){
-    const svg = $('curveChart'); svg.innerHTML = '';
+    const svg = $('curveChart'); svg.innerHTML = ''; const P = pal();
     const W = 640, Hh = 300, L = 16, Rr = 16, T = 18, B = 34;
     const [x0, x1] = domain(m);
     const X = v => L + (v - x0) / (x1 - x0) * (W - L - Rr);
@@ -201,18 +211,18 @@ The talent estimate (${fmt(s.p)}) still differs: one season can't settle true ab
     const ymax = Math.max(...ref.pts.map(p => p[1]), 1) * 1.12;
     const Y = v => Hh - B - v / ymax * (Hh - B - T);
     ticks(x0, x1).forEach(t => {
-      svg.appendChild(el('line', { x1: X(t), x2: X(t), y1: T, y2: Hh - B, stroke: '#1c2638' }));
+      svg.appendChild(el('line', { x1: X(t), x2: X(t), y1: T, y2: Hh - B, stroke: P.grid }));
       svg.appendChild(el('text', { x: X(t), y: Hh - 12, 'text-anchor': 'middle' }, fmt(t)));
     });
-    svg.appendChild(el('line', { x1: L, x2: W - Rr, y1: Hh - B, y2: Hh - B, stroke: '#2a3850' }));
+    svg.appendChild(el('line', { x1: L, x2: W - Rr, y1: Hh - B, y2: Hh - B, stroke: P.axis }));
     const pathFor = pts => pts.filter(p => p[0] >= x0 - 0.01 && p[0] <= x1 + 0.01).map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Math.max(T - 4, Y(p[1])).toFixed(1)}`).join('');
     // preseason
     const pre = m.states[0];
-    if (step !== 0) svg.appendChild(el('path', { d: pathFor(pre.pts), fill: 'none', stroke: '#8a96a8', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+    if (step !== 0) svg.appendChild(el('path', { d: pathFor(pre.pts), fill: 'none', stroke: P.prior, 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
     // earlier windows
     for (let k = 1; k < step; k++){
       const s = m.states[k]; if (!s.pts.length) continue;
-      svg.appendChild(el('path', { d: pathFor(s.pts), fill: 'none', stroke: 'rgba(111,211,160,.28)', 'stroke-width': 1.2 }));
+      svg.appendChild(el('path', { d: pathFor(s.pts), fill: 'none', stroke: P.earlier, 'stroke-width': 1.2 }));
     }
     if (cur.R > 0){
       const d = pathFor(cur.pts);
@@ -223,23 +233,23 @@ The talent estimate (${fmt(s.p)}) still differs: one season can't settle true ab
         const band = cur.pts.filter(p => p[0] >= cur.lo && p[0] <= cur.hi);
         if (band.length > 1){
           const bd = band.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Math.max(T-4,Y(p[1])).toFixed(1)}`).join('') + `L${X(band[band.length-1][0]).toFixed(1)},${Hh-B}L${X(band[0][0]).toFixed(1)},${Hh-B}Z`;
-          svg.appendChild(el('path', { d: area, fill: 'rgba(111,211,160,.06)' }));
-          svg.appendChild(el('path', { d: bd, fill: 'rgba(111,211,160,.18)' }));
+          svg.appendChild(el('path', { d: area, fill: P.area }));
+          svg.appendChild(el('path', { d: bd, fill: P.band }));
         }
-        svg.appendChild(el('path', { d, fill: 'none', stroke: '#6fd3a0', 'stroke-width': 2.6, 'stroke-linejoin': 'round' }));
+        svg.appendChild(el('path', { d, fill: 'none', stroke: P.main, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }));
       }
       // mean marker
-      svg.appendChild(el('line', { x1: X(cur.mean), x2: X(cur.mean), y1: T, y2: Hh - B, stroke: '#6fd3a0', 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
+      svg.appendChild(el('line', { x1: X(cur.mean), x2: X(cur.mean), y1: T, y2: Hh - B, stroke: P.main, 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
       const lx = Math.min(Math.max(X(cur.mean), L + 60), W - Rr - 60);
-      svg.appendChild(el('text', { x: lx, y: T + 2, 'text-anchor': 'middle', fill: '#6fd3a0', style: 'fill:#6fd3a0;font-weight:700' }, `E = ${fmt(cur.mean)}`));
+      svg.appendChild(el('text', { x: lx, y: T + 2, 'text-anchor': 'middle', style: `fill:${P.main};font-weight:700` }, `E = ${fmt(cur.mean)}`));
       svg.appendChild(el('text', { x: W - Rr, y: T + 18, 'text-anchor': 'end' }, `shaded: 95% range ${fmt(cur.lo)}–${fmt(cur.hi)}`));
     } else {
-      svg.appendChild(el('line', { x1: X(cur.mean), x2: X(cur.mean), y1: T + 10, y2: Hh - B, stroke: '#6fd3a0', 'stroke-width': 3 }));
+      svg.appendChild(el('line', { x1: X(cur.mean), x2: X(cur.mean), y1: T + 10, y2: Hh - B, stroke: P.main, 'stroke-width': 3 }));
       const lx = Math.min(Math.max(X(cur.mean), L + 110), W - Rr - 110);
-      svg.appendChild(el('text', { x: lx, y: T + 2, 'text-anchor': 'middle', style: 'fill:#6fd3a0;font-weight:700' }, `Final ${fmt(cur.mean)}: no uncertainty left`));
+      svg.appendChild(el('text', { x: lx, y: T + 2, 'text-anchor': 'middle', style: `fill:${P.main};font-weight:700` }, `Final ${fmt(cur.mean)}: no uncertainty left`));
     }
     if (cur.seasonAvg != null && cur.R > 0 && cur.seasonAvg >= x0 && cur.seasonAvg <= x1){
-      svg.appendChild(el('line', { x1: X(cur.seasonAvg), x2: X(cur.seasonAvg), y1: T + 26, y2: Hh - B, stroke: '#f2c46d', 'stroke-width': 1.5, 'stroke-dasharray': '1 3' }));
+      svg.appendChild(el('line', { x1: X(cur.seasonAvg), x2: X(cur.seasonAvg), y1: T + 26, y2: Hh - B, stroke: P.season, 'stroke-width': 1.5, 'stroke-dasharray': '1 3' }));
     }
     // variance split
     const vs = $('varSplit');
@@ -247,39 +257,39 @@ The talent estimate (${fmt(s.p)}) still differs: one season can't settle true ab
       const tot = cur.luck + cur.ign, lp = cur.luck / tot * 100;
       vs.innerHTML = `<div class="muted">Where the uncertainty comes from (variance in future hits)</div>
         <div class="var-bar"><div class="luck" style="width:${lp}%"></div><div class="ign" style="width:${100-lp}%"></div></div>
-        <div class="var-labels"><span><span style="color:var(--blue)">■</span> Luck <b>${cur.luck.toFixed(1)}</b> (${lp.toFixed(0)}%)</span><span><span style="color:#c9a3ff">■</span> Talent uncertainty <b>${cur.ign.toFixed(1)}</b> (${(100-lp).toFixed(0)}%)</span><span>SD <b>${(Math.sqrt(tot)/cur.N).toFixed(3)}</b></span></div>`;
+        <div class="var-labels"><span><span style="color:var(--blue)">■</span> Luck <b>${cur.luck.toFixed(1)}</b> (${lp.toFixed(0)}%)</span><span><span style="color:var(--violet)">■</span> Talent uncertainty <b>${cur.ign.toFixed(1)}</b> (${(100-lp).toFixed(0)}%)</span><span>SD <b>${(Math.sqrt(tot)/cur.N).toFixed(3)}</b></span></div>`;
     } else vs.innerHTML = `<div class="muted">All 160 games played. Both luck and talent uncertainty about this season's average are now zero.</div>`;
   }
 
   function renderTraj(m){
-    const svg = $('trajChart'); svg.innerHTML = '';
+    const svg = $('trajChart'); svg.innerHTML = ''; const P = pal();
     const W = 640, Hh = 280, L = 46, Rr = 14, T = 14, B = 30;
     const [y0, y1] = domain(m);
     const X = g => L + g / GAMES * (W - L - Rr), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (Hh - T - B);
     const clampY = v => Y(Math.min(y1, Math.max(y0, v)));
     ticks(y0, y1).forEach(t => {
-      svg.appendChild(el('line', { x1: L, x2: W - Rr, y1: Y(t), y2: Y(t), stroke: '#1c2638' }));
+      svg.appendChild(el('line', { x1: L, x2: W - Rr, y1: Y(t), y2: Y(t), stroke: P.grid }));
       svg.appendChild(el('text', { x: L - 6, y: Y(t) + 4, 'text-anchor': 'end' }, fmt(t)));
     });
     [0,40,80,120,160].forEach(g => svg.appendChild(el('text', { x: X(g), y: Hh - 10, 'text-anchor': 'middle' }, g === 0 ? 'Pre' : `G${g}`)));
     const S = m.states;
     // band
     const up = S.map(s => `${X(s.g).toFixed(1)},${clampY(s.hi).toFixed(1)}`), dn = S.slice().reverse().map(s => `${X(s.g).toFixed(1)},${clampY(s.lo).toFixed(1)}`);
-    svg.appendChild(el('path', { d: `M${up.join('L')}L${dn.join('L')}Z`, fill: 'rgba(111,211,160,.13)' }));
+    svg.appendChild(el('path', { d: `M${up.join('L')}L${dn.join('L')}Z`, fill: P.band }));
     // talent
-    svg.appendChild(el('path', { d: 'M' + S.map(s => `${X(s.g).toFixed(1)},${clampY(s.p).toFixed(1)}`).join('L'), fill: 'none', stroke: '#c9a3ff', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(el('path', { d: 'M' + S.map(s => `${X(s.g).toFixed(1)},${clampY(s.p).toFixed(1)}`).join('L'), fill: 'none', stroke: P.talent, 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
     // season avg
     const sa = S.filter(s => s.seasonAvg != null);
-    svg.appendChild(el('path', { d: 'M' + sa.map(s => `${X(s.g).toFixed(1)},${clampY(s.seasonAvg).toFixed(1)}`).join('L'), fill: 'none', stroke: '#f2c46d', 'stroke-width': 1.8 }));
+    svg.appendChild(el('path', { d: 'M' + sa.map(s => `${X(s.g).toFixed(1)},${clampY(s.seasonAvg).toFixed(1)}`).join('L'), fill: 'none', stroke: P.season, 'stroke-width': 1.8 }));
     // projection
-    svg.appendChild(el('path', { d: 'M' + S.map(s => `${X(s.g).toFixed(1)},${clampY(s.mean).toFixed(1)}`).join('L'), fill: 'none', stroke: '#6fd3a0', 'stroke-width': 2.6 }));
+    svg.appendChild(el('path', { d: 'M' + S.map(s => `${X(s.g).toFixed(1)},${clampY(s.mean).toFixed(1)}`).join('L'), fill: 'none', stroke: P.main, 'stroke-width': 2.6 }));
     // 10-game dots
-    S.forEach(s => { if (s.blockAvg != null) svg.appendChild(el('circle', { cx: X(s.g - 5), cy: clampY(s.blockAvg), r: 3.4, fill: '#7fb2ff', opacity: s.k <= step ? 0.95 : 0.3 })); });
+    S.forEach(s => { if (s.blockAvg != null) svg.appendChild(el('circle', { cx: X(s.g - 5), cy: clampY(s.blockAvg), r: 3.4, fill: P.dots, opacity: s.k <= step ? 0.95 : 0.3 })); });
     // future fade
-    if (step < BLOCKS) svg.appendChild(el('rect', { x: X(S[step].g), y: T, width: X(GAMES) - X(S[step].g), height: Hh - T - B, fill: 'rgba(10,14,22,.55)' }));
+    if (step < BLOCKS) svg.appendChild(el('rect', { x: X(S[step].g), y: T, width: X(GAMES) - X(S[step].g), height: Hh - T - B, fill: P.fade }));
     const cx = X(S[step].g);
-    svg.appendChild(el('line', { x1: cx, x2: cx, y1: T, y2: Hh - B, stroke: '#e6ebf2', 'stroke-width': 1, opacity: .5 }));
-    svg.appendChild(el('circle', { cx, cy: clampY(S[step].mean), r: 5, fill: '#6fd3a0', stroke: '#0a0e16', 'stroke-width': 2 }));
+    svg.appendChild(el('line', { x1: cx, x2: cx, y1: T, y2: Hh - B, stroke: P.cursor, 'stroke-width': 1 }));
+    svg.appendChild(el('circle', { cx, cy: clampY(S[step].mean), r: 5, fill: P.signal, stroke: P.main, 'stroke-width': 2 }));
     // click to select
     const hit = el('rect', { x: L, y: T, width: W - L - Rr, height: Hh - T - B, fill: 'transparent', style: 'cursor:pointer' });
     hit.addEventListener('click', ev => {
